@@ -845,6 +845,7 @@ test('the next 200 from /healthz turns it back to connected', WITH_TOKEN, async 
 
 const MAPPED = { stored: { map: DEFAULT_MAP } }
 const relaysOf = ({ requests }: ReturnType<typeof worldOf>) => requests.filter(one => one.url.includes('/relay/'))
+const tracesOf = ({ requests }: ReturnType<typeof worldOf>) => requests.filter(one => one.url.includes('/traces/'))
 const updatesOf = ({ requests }: ReturnType<typeof worldOf>) => requests.filter(one => one.url.includes('/traces/'))
 const refusal = (status: number, message: string): Reply => ({ status, body: { message, success: false } })
 /** The fetch refused beneath the plugin, as Claude Code does when the user presses Esc. */
@@ -868,7 +869,6 @@ test('a request declares the four mapped models with the headers and body of the
     'Pnyx-Local-Suppliers': FAMILIES.map(
       (family, i) => `${names[i]};${DEFAULT_MAP[family]!.max_model_len};${LIST_PRICES[family]}`,
     ).join(','),
-    'Pnyx-Supplier-Allow': names.join(','),
     'x-claude-code-session-id': 'session-1',
     'User-Agent': USER_AGENT,
   })
@@ -978,7 +978,7 @@ test('a "no trace" row is not declared', WITH_TOKEN, async ($, on) => {
   await world.start($)
   await world.ask($)
 
-  expect(relaysOf(world)[0]!.init?.headers?.['Pnyx-Supplier-Allow']).not.toContain('haiku')
+  expect(relaysOf(world)[0]!.init?.headers?.['Pnyx-Local-Suppliers']).not.toContain('haiku')
 })
 
 test('the trace is completed with tokens and times', WITH_TOKEN, async ($, on) => {
@@ -999,12 +999,12 @@ test('the trace is completed with tokens and times', WITH_TOKEN, async ($, on) =
   })
 })
 
-test('PNYX hanging holds the request for 6 s at most, then it goes out unchanged', WITH_TOKEN, async ($, on) => {
+test('PNYX hanging holds the request for 20 s at most, then it goes out unchanged', WITH_TOKEN, async ($, on) => {
   const world = worldOf(on, { ...MAPPED, relayDelayMs: 60_000 })
   await world.start($)
   const answer = world.ask($)
 
-  await world.clock.advance(5_999)
+  await world.clock.advance(19_999)
   expect(world.sentToClaude).toEqual([])
   await world.clock.advance(1)
   expect(await answer).toBe('Red.')
@@ -1117,7 +1117,6 @@ for (const [name, reply] of [
     'a profile with no text-generation',
     refusal(400, 'Invalid request: Service not configured in routing profile: text-generation'),
   ],
-  ['a 200 PNYX charged for', { status: 200, body: {}, headers: { 'Pnyx-Trace-Router': 'trace1' } }],
 ] as const) {
   test(`${name} stops the relays for the session and shows why`, WITH_TOKEN, async ($, on) => {
     const world = worldOf(on, { ...MAPPED, relay: reply as Reply })
@@ -1343,16 +1342,16 @@ test('once a prompt is decided, its later steps go out without waiting for PNYX'
 })
 
 test('when PNYX is late for a prompt, its later steps do not wait again', WITH_TOKEN, async ($, on) => {
-  const world = worldOf(on, { ...MAPPED, relayDelayMs: 8_000 })
+  const world = worldOf(on, { ...MAPPED, relayDelayMs: 22_000 })
   await world.start($)
   const first = world.ask($)
-  await world.clock.advance(6_000)
+  await world.clock.advance(20_000)
   expect(world.sentToClaude.length).toBe(1)
 
   const second = world.ask($)
   await world.clock.settle()
   expect(world.sentToClaude.length).toBe(2)
-  await world.clock.advance(9_000)
+  await world.clock.advance(23_000)
   await Promise.all([first, second])
   expect(await run($)).toContain('Requests: 1 recommended · 1 late · 0 failed')
 })
@@ -1452,15 +1451,60 @@ test('with nobody to ask (-p) the request goes on at once with its model', WITH_
   expect((await lastRequestOn($))?.text).toBe('PNYX last request: Recommends Haiku · kept Opus, nobody to ask')
 })
 
-test('/pnyx status does not resume relays PNYX stopped for a charge', WITH_TOKEN, async ($, on) => {
-  const charged = { status: 200, body: {}, headers: { 'Pnyx-Trace-Router': 'trace1' } }
-  const world = worldOf(on, { ...MAPPED, relay: charged })
+/** A remote model's answer, as PNYX relays it: the Messages API response, no `Pnyx-Local-Request`. */
+const remotely = (
+  body: unknown = { model: 'kimi-k3', content: [{ type: 'text', text: 'Yellow.' }], stop_reason: 'end_turn' },
+): Reply => ({
+  status: 200,
+  body,
+  headers: { 'Pnyx-Trace-Router': 'trace1', 'Pnyx-Cost-Usd': '0.02', 'Pnyx-Budget-Total-Usd': '12.38' },
+})
+
+test("a remote model's answer is the request's, and Claude is not called", WITH_TOKEN, async ($, on) => {
+  const world = worldOf(on, { ...MAPPED, relay: remotely() })
   await world.start($)
-  await world.ask($)
-  expect(await run($)).toContain('Stopped for this session (PNYX ran another model and charged for it)')
+
+  expect(await world.ask($)).toBe('Yellow.')
+  expect(world.sentToClaude).toEqual([])
+  expect((await lastRequestOn($))?.text).toBe('PNYX last request: Answered on PNYX by kimi-k3')
+  const status = await run($)
+  expect(status).toContain('Spent: $0.02 · Remote 1 (list prices)')
+  expect(status).toContain('Balance: $12.38')
+  expect(status).not.toContain('Stopped')
 
   await world.ask($)
-  expect(relaysOf(world).length).toBe(1)
+  expect(relaysOf(world).length).toBe(2)
+  expect(tracesOf(world)).toEqual([])
+})
+
+test('a remote answer with no text leaves the request to Claude', WITH_TOKEN, async ($, on) => {
+  const world = worldOf(on, { ...MAPPED, relay: remotely({ content: [] }) })
+  await world.start($)
+
+  expect(await world.ask($)).toBe('Red.')
+  expect(world.sentToClaude).toEqual(['claude-opus-5-5'])
+  expect((await lastRequestOn($))?.text).toBe(
+    'PNYX last request: Failed (PNYX answered with no text) · request unchanged',
+  )
+})
+
+test('a remote answer that comes late is not used', WITH_TOKEN, async ($, on) => {
+  const world = worldOf(on, { ...MAPPED, relay: remotely(), relayDelayMs: 30_000 })
+  await world.start($)
+  const answer = world.ask($)
+  await world.clock.advance(20_000)
+
+  expect(await answer).toBe('Red.')
+  await world.clock.advance(10_000)
+  expect((await lastRequestOn($))?.text).toBe('PNYX last request: Answered on PNYX by kimi-k3 too late · not used')
+})
+
+test("a subagent's request never takes a remote answer", WITH_TOKEN, async ($, on) => {
+  const world = worldOf(on, { ...MAPPED, relay: remotely() })
+  await world.start($)
+
+  expect(await world.ask($, 'claude-opus-5-5', 'agent-1')).toBe('Red.')
+  expect(world.sentToClaude).toEqual(['claude-opus-5-5'])
 })
 
 test("PNYX gets tool results without Claude Code's system reminders", WITH_TOKEN, async ($, on) => {
@@ -1584,7 +1628,7 @@ test('a late relay is shown in the band only', WITH_TOKEN, async ($, on) => {
   const late = worldOf(on, { ...MAPPED, relayDelayMs: 60_000 })
   await late.start($)
   const answer = late.ask($)
-  await late.clock.advance(6_000)
+  await late.clock.advance(20_000)
   await answer
   expect(late.toasts).toEqual([])
 })
@@ -1631,12 +1675,12 @@ test('the band says when the last request got no answer in time', WITH_TOKEN, as
   const world = worldOf(on, { ...MAPPED, relayDelayMs: 60_000 })
   await world.start($)
   const answer = world.ask($)
-  await world.clock.advance(6_000)
+  await world.clock.advance(20_000)
   await answer
 
-  expect((await lastRequestOn($))?.text).toBe('PNYX last request: No answer within 6 s · request unchanged')
+  expect((await lastRequestOn($))?.text).toBe('PNYX last request: No answer within 20 s · request unchanged')
 
-  await world.clock.advance(54_000)
+  await world.clock.advance(40_000)
   expect(await lastRequestOn($)).toEqual({
     text: 'PNYX last request: Recommended Opus too late · request unchanged',
     latency: ' · 60.0 s',
@@ -2063,7 +2107,7 @@ test('a late answer never switches', WITH_TOKEN, async ($, on) => {
   const world = worldOf(on, { ...pickingHaiku('switch'), relayDelayMs: 60_000 })
   await world.start($)
   const answer = world.ask($)
-  await world.clock.advance(6_000)
+  await world.clock.advance(20_000)
   await answer
 
   expect(world.sentToClaude).toEqual(['claude-opus-5-5'])

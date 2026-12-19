@@ -16,11 +16,20 @@ export type Declared = { family: Family; model: MappedModel }
 export type Relayed =
   /** `tag` is the recommended model, as `supplier_string` without `external_`. */
   | { kind: 'recommended'; traceId: string; tag: string | null; balance: string | null }
+  /** A model of the profile's own answered: `text` is its answer, `cost` what PNYX charged in USD. */
+  | {
+      kind: 'remote'
+      model: string | null
+      text: string
+      stopReason: string | null
+      cost: number
+      balance: string | null
+    }
   /** PNYX's limit for the token is used up; `ms` is how long it asked to wait. */
   | { kind: 'rate-limited'; ms: number }
   | { kind: 'too-large' }
   /**
-   * No relay can work in this session: token, profile, balance, or PNYX charged another model.
+   * No relay can work in this session: token, profile or balance.
    * `isFinal`: nothing the mod can check shows it fixed, so only a new session sends again.
    */
   | { kind: 'stopped'; message: string; isFinal: boolean }
@@ -84,6 +93,20 @@ const withoutOwnBlock = (text: string) => {
   return left === text ? text : left.trim()
 }
 
+/** A remote model's Messages API response; only its text is kept, as no tools went with the request. */
+function readRemote(text: string, cost: number, balance: string | null): Relayed {
+  const body = parse(text) as { model?: unknown; content?: unknown; stop_reason?: unknown } | undefined
+  const blocks = Array.isArray(body?.content) ? (body.content as { type?: unknown; text?: unknown }[]) : []
+  const answer = blocks
+    .flatMap(block => (block?.type === 'text' && typeof block.text === 'string' ? [block.text] : []))
+    .join('')
+  if (!answer) return { kind: 'failed', message: 'PNYX answered with no text' }
+
+  const model = typeof body?.model === 'string' ? printable(body.model) : null
+  const stopReason = typeof body?.stop_reason === 'string' ? body.stop_reason : null
+  return { kind: 'remote', model, text: answer, stopReason, cost, balance }
+}
+
 function readAnswer(answer: Answer): Relayed {
   if ('error' in answer) return answer.isCancelled ? { kind: 'cancelled' } : { kind: 'failed', message: answer.error }
 
@@ -93,14 +116,12 @@ function readAnswer(answer: Answer): Relayed {
   if (status === 200) {
     const traceId = header('pnyx-trace-router')
 
-    if (header('pnyx-local-request') !== 'true') {
-      return { kind: 'stopped', message: 'PNYX ran another model and charged for it', isFinal: true }
-    }
+    const balance = header('pnyx-budget-total-usd') ?? null
+    if (header('pnyx-local-request') !== 'true') return readRemote(text, Number(header('pnyx-cost-usd')) || 0, balance)
     if (!traceId) return { kind: 'failed', message: 'PNYX sent no trace id' }
 
     const tag = (parse(text)?.relay_data as { model_tag?: unknown } | undefined)?.model_tag
 
-    const balance = header('pnyx-budget-total-usd') ?? null
     return { kind: 'recommended', traceId, tag: typeof tag === 'string' ? printable(tag) : null, balance }
   }
 
@@ -114,7 +135,7 @@ function readAnswer(answer: Answer): Relayed {
   return { kind: 'failed', message: `HTTP ${status}: ${message}` }
 }
 
-/** Declares `models` and asks PNYX which one it recommends for this request. */
+/** Declares `models` and asks PNYX which one it recommends for this request, or lets a model of the profile answer it. */
 export async function relay(
   $: EngineInterface,
   connection: Connection,
@@ -135,7 +156,6 @@ export async function relay(
           `${nameOf(model)};${model.max_model_len};${formatPrice(priceOf(ROW_MODELS[family], tokens))}`,
       )
       .join(','),
-    'Pnyx-Supplier-Allow': rows.map(({ model }) => nameOf(model)).join(','),
     'x-claude-code-session-id': await $.session.id(),
   }
 

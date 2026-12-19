@@ -47,10 +47,12 @@ You map each Claude model (Haiku, Sonnet, Opus, Fable) to one PNYX model. Then, 
 request to the model:
 
 1. The mod declares your mapped models to PNYX and sends the conversation.
-2. PNYX answers which one it recommends, and records a trace.
-3. The mod shows the recommendation and lets the request go on to Claude. Only the first
-   request of a prompt waits for PNYX, at most 6 seconds; the tool steps that follow go
-   on at once and are traced in the background.
+2. PNYX answers which one it recommends, and records a trace. Or, if your routing
+   profile has models of its own, one of them may answer the request itself.
+3. The mod shows the recommendation and lets the request go on to Claude; a profile
+   model's answer is shown as the answer instead, and Claude is not called. Only the
+   first request of a prompt waits for PNYX, at most 20 seconds; the tool steps that
+   follow go on at once and are traced in the background.
 4. When Claude answers, the mod completes the trace with tokens and times.
 
 What happens when PNYX recommends another Claude model depends on your behavior, set
@@ -168,6 +170,17 @@ counted. On a subscription it is what the requests are worth at list price, not 
 pay. The mod does not show what staying on another model would have cost: another model
 writes a different number of tokens, so that cannot be measured.
 
+A request a model of your profile answered counts as `Remote`, at what PNYX charged for it.
+
+### Answers from your profile's models
+
+If your PNYX routing profile has models of its own, PNYX may let one of them answer a
+prompt instead of recommending one of yours. Its answer is shown as the reply, Claude is
+not called, and the band says `Answered on PNYX by <model>`. That model gets the
+conversation but not Claude Code's tools, so it answers with text only. An answer that
+comes after the 20-second wait is not used. To keep every answer on Claude, leave your
+profile without models of its own.
+
 ### Secrets stay out
 
 Before the conversation leaves, secrets with a known shape are replaced by `[redacted]`:
@@ -182,7 +195,7 @@ see [Before you install](#before-you-install). Images are sent as they are.
 
 ### When PNYX cannot answer
 
-- **Late:** the first request of a prompt waits at most 6 seconds, then goes on unchanged.
+- **Late:** the first request of a prompt waits at most 20 seconds, then goes on unchanged.
 - **Rate limited (429):** the band says "Rate limited" and when it will try again, at most
   15 minutes later. Meanwhile requests go to Claude unchanged and no conversation goes to
   PNYX. `/pnyx` tries again at once, for example after you upgrade your plan.

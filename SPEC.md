@@ -164,7 +164,6 @@ On each `turn.step`, before Claude's own request goes out:
 | `Authorization` | `Bearer <token>` |
 | `Pnyx-Sidecar-Request` | `true` |
 | `Pnyx-Local-Suppliers` | per declared row `<name>;<max_model_len>;<input>;<output>;<cache read>`, comma-separated |
-| `Pnyx-Supplier-Allow` | the same names, comma-separated |
 | `x-claude-code-session-id` | the Claude Code session id |
 | `User-Agent` | `pnyx-claude-mod/<version> claude-code/<version>`, on every request to PNYX |
 | body | `{ "model": "PNYX/router", "messages": [...] }` |
@@ -178,8 +177,11 @@ the Claude model the row stands for (`ROW_MODELS`, `PRICES`), picked by context 
 the input of the main session's last answer (`$.session.usage()`). A subagent's request
 goes at the main session's length; a fresh session at the first range.
 
-`Pnyx-Supplier-Allow` limits PNYX to the declared models. Without it, a profile with
-Pocket or the user's own provider keys could pick one of those and charge (**read**).
+No `Pnyx-Supplier-Allow` is sent (decision, 2026-12-19). The router lets that header
+win over the profile's lists and drops every model of the profile it does not name
+(**read** in the router: `requestWhiteAndBlacklist`, `UpdateExternalAvailableSuppliers`).
+Without it PNYX picks among the declared models and the profile's own, and a model of
+the profile can answer the request itself (3.5).
 
 **What is sent.** The whole conversation as Claude Code gives it to a plugin
 (`$.session.messages({ as: 'api' })`): prompts, Claude's answers, tool calls and
@@ -209,17 +211,29 @@ between gets both right. This is for PNYX to weigh (8).
 
 A body over 4 MiB, PNYX's default limit (**read**), is not sent and is counted.
 
-**The answer.** A good one is 200 with `Pnyx-Local-Request: true` and the trace id in
-`Pnyx-Trace-Router`. The recommendation is only in the body, as `relay_data.model_tag`
+**The answer.** A recommendation is 200 with `Pnyx-Local-Request: true` and the trace id
+in `Pnyx-Trace-Router`. The recommendation is only in the body, as `relay_data.model_tag`
 (**tested**), so the plugin reads the whole body and matches the tag to a row by name.
 Each relay is charged the routing profile's routing price (**tested**).
+
+A 200 without `Pnyx-Local-Request: true` is a model of the profile's answer, in the
+Messages API's shape, with what PNYX charged in `Pnyx-Cost-Usd` (**tested**, with no
+local model declared). Its content can start with a `thinking` block, which is dropped,
+and its `model` is `pocket_network`, not the profile model's name, so the band shows that
+(**tested**). On the first request of a prompt in the main
+conversation, answered in time, its text is the request's answer: Claude is not called,
+the band says "Answered on PNYX by <model>", and the session's spend adds the charge as
+"Remote". Only the text is kept: the request carried no tools, so the remote model
+cannot call one. Anywhere else (a later step, a subagent, a late answer) it is paid and
+not used. No usage report follows it; that PNYX records a remote answer's usage itself
+is what the OpenCode mod relies on, not checked here.
 
 ### 3.5 Which answers stop relays and which are counted
 
 | Relay answer | What the plugin does |
 |---|---|
 | 200, `Pnyx-Local-Request: true`, trace id | use the recommendation; report usage later |
-| 200 without `Pnyx-Local-Request: true` | PNYX ran and charged another model: stop until a new session |
+| 200 without `Pnyx-Local-Request: true` | a model of the profile answered: use its text (3.4); no text counts as failed |
 | 401, 402 | stop; `/pnyx` clears it once PNYX answers OK again |
 | 403, or a message with "Service not configured" | stop until a new session |
 | 200 without a trace id, any other status, timeout, no network | count as failed; the next request tries again |
@@ -249,9 +263,11 @@ answer never decides. Each run of a subagent is a turn of its own, with its own 
 PNYX and leave the prompt's decision alone, so the prompt is not asked or switched again
 when the subagent returns (unit-tested).
 
-**Waiting.** The first model request of a prompt waits for PNYX up to 6 s. An answer in
+**Waiting.** The first model request of a prompt waits for PNYX up to 20 s, long enough
+for a model of the profile to write a whole answer (decision, 2026-12-19; it was 6 s
+while PNYX only recommended). An answer in
 time that maps to a row decides the prompt: its later requests (one per tool step) keep
-that decision, do not wait, and are relayed in the background. With no answer in 6 s the
+that decision, do not wait, and are relayed in the background. With no answer in 20 s the
 request goes on unchanged and is counted as late; a late answer is shown and decides
 nothing. A late or failed answer, or a tag not in the map, still settles the prompt on
 its current model, so no later request of that prompt waits (unit-tested).
@@ -427,7 +443,7 @@ All through `send()` in `http.ts`: `$.http.stream`, `redirect: "manual"`, 10 s t
 - **Privacy.** With a token, every session sends its whole conversation, file contents
   included, and PNYX stores it with the trace. Secrets with a known shape are redacted
   first; others are not. The README says so before install and names `/pnyx off`.
-- **Latency.** The first request of each prompt waits up to 6 s. Relays with tiny bodies took about 0.6 s and real prompts 1 to 2.6 s
+- **Latency.** The first request of each prompt waits up to 20 s. Relays with tiny bodies took about 0.6 s and real prompts 1 to 2.6 s
   (**tested**); long conversations were not timed.
 - **Cost of a switch.** A one-request switch pays a cache write on the other model.
   Going down to Haiku cost about what staying did (**tested**); a pricier model can cost

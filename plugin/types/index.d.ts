@@ -47,8 +47,8 @@ export type Session = {
   down: string | null
   /** `/pnyx off` for this session, or `/pnyx off project` for the project it runs in. */
   off: 'session' | 'project' | null
-  /** What this session's main requests cost at list price, and how many ran on each row. */
-  spend: { cost: number; requests: Partial<Record<Family, number>> }
+  /** What this session's main requests cost at list price, and how many ran on each row or on PNYX (`remote`). */
+  spend: { cost: number; requests: Partial<Record<Family | 'remote', number>> }
   /** Why PNYX refused every relay of this session, if it did. */
   stopped: string | null
   /** The stop is one that `/pnyx status` cannot see fixed: a charge, or the profile. */

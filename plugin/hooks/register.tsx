@@ -8,6 +8,7 @@ import type {
   RenderChildren,
   RenderSurface,
   Timer,
+  TurnStepResult,
   TurnUsage,
 } from 'claude-code'
 
@@ -23,8 +24,10 @@ const SETUP_PANE = 'pnyx-setup'
 const HEALTH_EVERY_MS = 60_000
 /** How often the band's "… ago" moves on. */
 const TICK_MS = 5_000
-/** How long a model request waits for PNYX's recommendation (3.6). */
-const WAIT_MS = 6_000
+/** How long a model request waits for PNYX's answer (3.6). */
+const WAIT_MS = 20_000
+/** The stop reasons Claude Code takes; a remote model's other one stands as `end_turn`. */
+const STOP_REASONS = ['end_turn', 'max_tokens', 'stop_sequence', 'refusal'] as const
 const TOAST_MS = 10_000
 /** How long a switch question waits for the user before the prompt goes on unchanged. */
 const ASK_MS = 30_000
@@ -416,8 +419,9 @@ async function describeStatus($: EngineInterface, connection: Connection): Promi
 /** What the session's main requests cost and where they ran, as `$0.12 · Haiku 7 · Opus 3`; none before the first. */
 function spentOf({ cost, requests }: Session['spend']): string | null {
   const ran = FAMILIES.filter(family => requests[family])
-  if (ran.length === 0) return null
-  return [formatCost(cost), ...ran.map(family => `${LABELS[family]} ${requests[family]}`)].join(' · ')
+  const remote = requests.remote ? [`Remote ${requests.remote}`] : []
+  if (ran.length === 0 && remote.length === 0) return null
+  return [formatCost(cost), ...ran.map(family => `${LABELS[family]} ${requests[family]}`), ...remote].join(' · ')
 }
 
 /**
@@ -433,6 +437,17 @@ async function addSpend($: EngineInterface, usage: TurnUsage): Promise<void> {
     spend: {
       cost: current.spend.cost + costOf(pricedModel(usage.model) ?? ROW_MODELS[ran], tokens),
       requests: { ...current.spend.requests, [ran]: (current.spend.requests[ran] ?? 0) + 1 },
+    },
+  }))
+}
+
+/** Adds one main request a model of PNYX's profile answered, at what PNYX charged for it. */
+async function addRemoteSpend($: EngineInterface, cost: number): Promise<void> {
+  await update($, session, current => ({
+    ...current,
+    spend: {
+      cost: current.spend.cost + cost,
+      requests: { ...current.spend.requests, remote: (current.spend.requests.remote ?? 0) + 1 },
     },
   }))
 }
@@ -629,6 +644,11 @@ async function record($: EngineInterface, relayed: Relayed, isLate: boolean, sec
       await count($, 'recommended')
       return
     }
+    case 'remote':
+      if (relayed.balance !== null) await change($, { balance: relayed.balance })
+      if (isLate)
+        await decided($, { text: `Answered on PNYX by ${relayed.model ?? 'a model'} too late · not used`, seconds })
+      return
     case 'too-large':
       await decided($, { text: 'Skipped: the conversation is over 4 MB', seconds: null })
       return count($, failed, 'a request over 4 MB was not sent')
@@ -830,6 +850,18 @@ export const register: Register = (on, options) => {
         isLate = true
         await decided($, { text: `No answer within ${WAIT_MS / 1000} s · request unchanged`, seconds: null })
         await count($, 'late')
+      }
+      if (first?.answer.kind === 'remote') {
+        const { text, stopReason, cost, model: ran } = first.answer
+        await change($, { decided: { turnId: e.turnId, model: null } })
+        await decided($, { text: `Answered on PNYX by ${ran ?? 'a model'}`, seconds: first.seconds })
+        await addRemoteSpend($, cost)
+        const stop = (STOP_REASONS as readonly string[]).includes(stopReason ?? '')
+          ? (stopReason as TurnStepResult['stopReason'])
+          : 'end_turn'
+        yield { kind: 'text', index: 0, text }
+        yield { kind: 'stop', stopReason: stop, usage: null }
+        return { turnId: e.turnId, index: e.index, answer: text, toolUses: [], stopReason: stop, usage: null }
       }
       model = await chooseModel($, e, first)
       if ((await read($, session)).decided?.turnId !== e.turnId)
