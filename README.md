@@ -85,6 +85,9 @@ Then set your token:
 - **Terminal:** `/plugin configure pnyx`, and paste the token in the masked field.
 - **Desktop, Local sessions:** after installing, restart the app, then Settings → Plugins → Pnyx → Settings asks the token.
 
+A session that is already open takes the token only if you set it there. Set it in another
+window or in a terminal, and an open session takes it after `/clear` or in a new session.
+
 The PNYX URL defaults to `https://gateway.pnyxai.com`; change it in `/pnyx setup`.
 
 On first start, the mod proposes a map from PNYX's model ranking. Accept it, or edit it
@@ -108,8 +111,9 @@ So set PNYX up once in each place you run sessions. For WSL (the same for SSH):
 2. Run `claude`, then `/plugin configure pnyx`, and paste the token. Desktop's
    Settings cannot do this for WSL, and `/plugin` is not available inside a Desktop
    session on WSL.
-3. Open a new Desktop session on WSL. The band should say "Status: Connected"; accept
-   the proposed map there too, since each place keeps its own.
+3. Open a new Desktop session on WSL (one already open takes the token after `/clear`).
+   The band should say "Status: Connected"; accept the proposed map there too, since
+   each place keeps its own.
 
 ## Features
 
