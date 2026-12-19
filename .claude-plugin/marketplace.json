@@ -1,0 +1,13 @@
+{
+  "name": "pnyx",
+  "owner": {
+    "name": "Pnyx AI"
+  },
+  "plugins": [
+    {
+      "name": "pnyx",
+      "source": "./plugin",
+      "description": "PNYX recommends a model for each request and keeps a trace"
+    }
+  ]
+}

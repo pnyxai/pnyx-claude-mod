@@ -1,0 +1,26 @@
+{
+  "name": "pnyx",
+  "version": "0.1.0-rc.1",
+  "description": "PNYX recommends a model for each request and keeps a trace",
+  "author": {
+    "name": "Pnyx AI",
+    "url": "https://pnyxai.com"
+  },
+  "homepage": "https://github.com/pnyxai/pnyx-claude-mod",
+  "repository": "https://github.com/pnyxai/pnyx-claude-mod",
+  "license": "Apache-2.0",
+  "keywords": [
+    "model routing",
+    "pnyx",
+    "traces"
+  ],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "pnyx_token": {
+      "type": "string",
+      "title": "PNYX token",
+      "description": "Token of your PNYX routing profile",
+      "sensitive": true
+    }
+  }
+}

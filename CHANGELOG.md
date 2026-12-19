@@ -1,0 +1,23 @@
+# Changelog
+
+## 0.1.0
+
+First public release.
+
+- For each request to the model, PNYX recommends one of four Claude models you map to
+  PNYX models, and records a trace with tokens and times.
+- Three modes: observe, ask (the default; an unanswered question keeps your model after
+  30 seconds) and switch. A decision holds for the whole prompt, and only its first
+  request waits for PNYX, at most 6 seconds.
+- A band above the prompt with the version, status, mode, model, balance and the last
+  decision. Every request to PNYX names the plugin's and Claude Code's versions in its
+  `User-Agent`.
+- In Desktop, "for the session" switches the rest of the session from your next message.
+- What the session spent at list prices, and on which models, in the band and `/pnyx`.
+- Secrets with a known shape are replaced by `[redacted]` before the conversation goes
+  to PNYX.
+- `/pnyx`, `/pnyx setup`, `/pnyx setup defaults`, `/pnyx models`, `/pnyx mode`,
+  `/pnyx balance`, `/pnyx off`, `/pnyx on`, and `/pnyx off project` / `on project` to
+  keep a repository off in later sessions.
+- A refused token or no balance shows PNYX's reason and a link to app.pnyxai.com; requests
+  then go to Claude unchanged.

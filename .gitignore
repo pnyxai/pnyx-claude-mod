@@ -1,0 +1,6 @@
+.local/
+node_modules/
+*.log
+.env*
+.claude/council-cache/
+CLAUDE.local.md
