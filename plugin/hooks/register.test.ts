@@ -2102,3 +2102,14 @@ test('the plugin says its version in /pnyx and in the band', WITH_TOKEN, async (
   expect(await band.find({ type: 'Text', text: 'v9.9.9' })).toBeDefined()
   await band.unmount()
 })
+
+for (const surface of SURFACES) {
+  test(`on ${surface}, the balance keeps its distance from a band line that wraps`, WITH_TOKEN, async ($, on) => {
+    const world = worldOf(on, { answer: 'Not now' })
+    await world.start($)
+
+    const band = await bandOn($, surface)
+    expect((await band.find({ type: 'Box', key: 'routing' }))?.props.gap).toBeGreaterThan(0)
+    await band.unmount()
+  })
+}

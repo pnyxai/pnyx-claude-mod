@@ -938,7 +938,7 @@ export const register: Register = (on, options) => {
     const ours = await versionOf($)
     const line = (
       <Box flexDirection="column">
-        <Box key="routing" justifyContent="space-between">
+        <Box key="routing" justifyContent="space-between" gap={GAP}>
           <Box gap={GAP}>
             {png && <Image key="icon" source={{ png }} columns={ICON_COLUMNS} rows={1} alt=" " />}
             <Text backgroundColor={BRAND} color="white" bold>
