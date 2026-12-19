@@ -5,6 +5,12 @@
 <h1 align="center">PNYX for Claude Code</h1>
 
 <p align="center">
+  <a href="https://github.com/pnyxai/pnyx-claude-mod/actions/workflows/check.yml"><img src="https://github.com/pnyxai/pnyx-claude-mod/actions/workflows/check.yml/badge.svg?branch=main" alt="check"></a>
+  <a href="https://github.com/pnyxai/pnyx-claude-mod/releases"><img src="https://img.shields.io/github/v/release/pnyxai/pnyx-claude-mod?include_prereleases&sort=semver" alt="release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/pnyxai/pnyx-claude-mod" alt="license"></a>
+</p>
+
+<p align="center">
   A Claude Code mod that asks PNYX which model fits each request, and keeps a trace of
   every one in your PNYX account.
 </p>
@@ -243,6 +249,7 @@ release moves `next`. A new version reaches an installed copy when the user upda
 marketplace, or by itself if they turned on auto-update for it in `/plugin`.
 
 How it is built and why: [`SPEC.md`](SPEC.md). How to work on it: [`CLAUDE.md`](CLAUDE.md).
+To contribute: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 Changes: [`CHANGELOG.md`](CHANGELOG.md). To report a security problem: [`SECURITY.md`](SECURITY.md).
 
 ## License

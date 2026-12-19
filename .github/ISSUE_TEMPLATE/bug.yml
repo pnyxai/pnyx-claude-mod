@@ -1,0 +1,26 @@
+name: Bug report
+description: Something the plugin does wrong
+labels: [bug]
+body:
+  - type: input
+    id: plugin
+    attributes:
+      label: Plugin version
+      description: Shown in the band and on the first line of /pnyx.
+      placeholder: 0.1.0-rc.2
+    validations:
+      required: true
+  - type: input
+    id: claude
+    attributes:
+      label: Claude Code version and where it runs
+      placeholder: 2.1.353, desktop app on Windows
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you saw (the exact message helps), and what you expected. A screenshot of the band helps. Never paste your PNYX token.
+    validations:
+      required: true
