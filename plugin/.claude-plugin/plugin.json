@@ -1,6 +1,6 @@
 {
   "name": "pnyx",
-  "version": "0.1.0-rc.2",
+  "version": "0.1.0-rc.3",
   "description": "PNYX recommends a model for each request and keeps a trace",
   "author": {
     "name": "Pnyx AI",
