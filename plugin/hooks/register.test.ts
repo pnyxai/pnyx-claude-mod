@@ -1488,7 +1488,7 @@ test('a remote answer with no text leaves the request to Claude', WITH_TOKEN, as
   )
 })
 
-test('a remote answer that comes late is not used', WITH_TOKEN, async ($, on) => {
+test('a remote answer that comes late is not used, and what PNYX charged still counts', WITH_TOKEN, async ($, on) => {
   const world = worldOf(on, { ...MAPPED, relay: remotely(), relayDelayMs: 30_000 })
   await world.start($)
   const answer = world.ask($)
@@ -1497,6 +1497,7 @@ test('a remote answer that comes late is not used', WITH_TOKEN, async ($, on) =>
   expect(await answer).toBe('Red.')
   await world.clock.advance(10_000)
   expect((await lastRequestOn($))?.text).toBe('PNYX last request: Answered on PNYX by kimi-k3 too late · not used')
+  expect(await run($)).toMatch(/Spent: \$0\.02 · Opus 1 · Remote 1 /)
 })
 
 test("a subagent's request never takes a remote answer", WITH_TOKEN, async ($, on) => {
@@ -1505,6 +1506,7 @@ test("a subagent's request never takes a remote answer", WITH_TOKEN, async ($, o
 
   expect(await world.ask($, 'claude-opus-5-5', 'agent-1')).toBe('Red.')
   expect(world.sentToClaude).toEqual(['claude-opus-5-5'])
+  expect(await run($)).not.toContain('Remote')
 })
 
 test("PNYX gets tool results without Claude Code's system reminders", WITH_TOKEN, async ($, on) => {

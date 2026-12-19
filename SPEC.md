@@ -222,10 +222,11 @@ local model declared). Its content can start with a `thinking` block, which is d
 and its `model` is `pocket_network`, not the profile model's name, so the band shows that
 (**tested**). On the first request of a prompt in the main
 conversation, answered in time, its text is the request's answer: Claude is not called,
-the band says "Answered on PNYX by <model>", and the session's spend adds the charge as
-"Remote". Only the text is kept: the request carried no tools, so the remote model
-cannot call one. Anywhere else (a later step, a subagent, a late answer) it is paid and
-not used. No usage report follows it; that PNYX records a remote answer's usage itself
+the band says "Answered on PNYX by <model>". Only the text is kept: the request carried
+no tools, so the remote model cannot call one. Anywhere else (a later step, a subagent, a
+late answer) it is paid and not used. Every remote answer of the main conversation, used
+or not, adds its charge to the session's spend as "Remote" (unit-tested); a subagent's,
+like its Claude requests, is not counted. No usage report follows it; that PNYX records a remote answer's usage itself
 is what the OpenCode mod relies on, not checked here.
 
 ### 3.5 Which answers stop relays and which are counted

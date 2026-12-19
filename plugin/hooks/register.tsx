@@ -630,7 +630,13 @@ async function decided(
  * recommendation too late to apply (quietly, as the wait was shown already). An answer
  * in time is shown once the behavior has decided (`chooseModel`).
  */
-async function record($: EngineInterface, relayed: Relayed, isLate: boolean, seconds: string): Promise<void> {
+async function record(
+  $: EngineInterface,
+  relayed: Relayed,
+  isLate: boolean,
+  seconds: string,
+  isMain: boolean,
+): Promise<void> {
   const failed = isLate ? null : 'failed'
 
   switch (relayed.kind) {
@@ -645,6 +651,8 @@ async function record($: EngineInterface, relayed: Relayed, isLate: boolean, sec
       return
     }
     case 'remote':
+      // PNYX charges a remote answer whether or not it is used.
+      if (isMain) await addRemoteSpend($, relayed.cost)
       if (relayed.balance !== null) await change($, { balance: relayed.balance })
       if (isLate)
         await decided($, { text: `Answered on PNYX by ${relayed.model ?? 'a model'} too late · not used`, seconds })
@@ -834,7 +842,7 @@ export const register: Register = (on, options) => {
       .catch((error): Relayed => ({ kind: 'failed', message: String(error).replaceAll(connection.token, '[token]') }))
       .then(async (answer): Promise<Answered> => {
         const seconds = (((await $.clock.now()) - startedAt) / 1000).toFixed(1)
-        await record($, answer, isLate, seconds)
+        await record($, answer, isLate, seconds, !e.agentId)
         return { answer, seconds }
       })
 
@@ -852,10 +860,9 @@ export const register: Register = (on, options) => {
         await count($, 'late')
       }
       if (first?.answer.kind === 'remote') {
-        const { text, stopReason, cost, model: ran } = first.answer
+        const { text, stopReason, model: ran } = first.answer
         await change($, { decided: { turnId: e.turnId, model: null } })
         await decided($, { text: `Answered on PNYX by ${ran ?? 'a model'}`, seconds: first.seconds })
-        await addRemoteSpend($, cost)
         const stop = (STOP_REASONS as readonly string[]).includes(stopReason ?? '')
           ? (stopReason as TurnStepResult['stopReason'])
           : 'end_turn'

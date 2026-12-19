@@ -170,7 +170,8 @@ counted. On a subscription it is what the requests are worth at list price, not 
 pay. The mod does not show what staying on another model would have cost: another model
 writes a different number of tokens, so that cannot be measured.
 
-A request a model of your profile answered counts as `Remote`, at what PNYX charged for it.
+A request a model of your profile answered counts as `Remote`, at what PNYX charged for it,
+even when it came too late to be used.
 
 ### Answers from your profile's models
 
