@@ -227,7 +227,8 @@ async function openSetup($: EngineInterface): Promise<boolean> {
   return (await $.ui.open({ id: SETUP_PANE, title: 'PNYX setup', focus: true, closeOnEscape: true })).isPlaced
 }
 
-async function checkSetup($: EngineInterface, connection: Connection): Promise<void> {
+/** Reads the saved setup and checks PNYX; with no map yet it asks about PNYX's proposal, unless `ask` is false. */
+async function checkSetup($: EngineInterface, connection: Connection, ask = true): Promise<void> {
   const saved = ((await $.store.get('map')) as ModelMap | undefined) ?? null
   const stored = await $.store.get('behavior')
   const behavior = isBehavior(stored as string) ? (stored as Behavior) : DEFAULT_BEHAVIOR
@@ -248,7 +249,7 @@ async function checkSetup($: EngineInterface, connection: Connection): Promise<v
 
   if (saved) {
     await noticeChanges($, findChanges(saved, models))
-  } else if (!(await read($, session)).off) {
+  } else if (ask && !(await read($, session)).off) {
     await proposeFirstMap($, connection)
   }
 }
@@ -304,20 +305,16 @@ async function setDefaults($: EngineInterface, connection: Connection): Promise<
   await $.store.delete('url')
   await $.store.delete('behavior')
   await change($, { urlError: null, decided: null })
-  const hadMap = (await $.store.get('map')) !== undefined
-  await checkSetup($, connection)
+  await checkSetup($, connection, false)
 
   const said = `PNYX defaults: URL ${DEFAULT_URL}, mode ${capitalized(DEFAULT_BEHAVIOR)}`
   if (!connection.token) return `${said}. The models stay as they are until the API key is set: ${SET_TOKEN}`
 
   const { check, models } = await read($, session)
   if (check.kind !== 'ok') return `${said}. The models stay as they are: PNYX is ${describeCheck(check)}.`
-  // Without a map the check above has just offered PNYX's proposal.
-  if (hadMap) {
-    const proposal = proposeMap(models, await fetchScores($, connection))
-    if (!proposal) return `${said}. The models stay as they are: PNYX has none to propose.`
-    await saveMap($, proposal)
-  }
+  const proposal = proposeMap(models, await fetchScores($, connection))
+  if (!proposal) return `${said}. The models stay as they are: PNYX has none to propose.`
+  await saveMap($, proposal)
   return `${said}, the models PNYX proposes. The API key is unchanged.`
 }
 

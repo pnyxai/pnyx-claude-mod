@@ -529,6 +529,18 @@ test(
   },
 )
 
+test('/pnyx setup defaults with no map yet saves the one PNYX proposes, without asking', WITH_TOKEN, async ($, on) => {
+  const world = worldOf(on, { answer: 'Not now' })
+  await world.start($)
+  const asked = world.questions.length
+
+  expect(await run($, 'setup defaults')).toBe(
+    'PNYX defaults: URL https://gateway.pnyxai.com, mode Ask, the models PNYX proposes. The API key is unchanged.',
+  )
+  expect(world.questions.length).toBe(asked)
+  expect(await run($, 'models')).toContain(`Opus → ${DEFAULT_MAP.opus!.model_name}`)
+})
+
 test(
   '/pnyx setup defaults without a key resets the URL and the mode, and leaves the models',
   { options: { pnyx_token: '' } },

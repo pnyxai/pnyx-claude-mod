@@ -121,7 +121,11 @@ fewer candidates than rows the lower rows stay empty; if the leaderboard fails, 
 the rows matched by name are filled. A dialog offers [Use it] [Edit] [Not now]. "Not
 now", a dismissed dialog or no one to answer saves nothing, and the next session asks
 again. `/pnyx setup defaults` forgets the stored URL and mode, checks PNYX, and saves
-the map PNYX proposes; it never touches the token.
+the map PNYX proposes, with no dialog even when there is no map yet, so an agent can
+finish setup with `claude -p "/pnyx setup defaults"` (unit-tested; run headless against
+PNYX with a refused token only); it never touches the token. The token can be set
+without a dialog too: `claude plugin configure pnyx@pnyx --values-stdin` reads it as JSON
+from stdin, and `--json` says whether it is set without printing it (**tested**).
 
 **Later starts.** A mapped model gone from PNYX, or one model in two rows (an older
 map), shows a yellow notice with [Update] [Keep as is]. "Keep as is" silences that

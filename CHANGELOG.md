@@ -19,6 +19,8 @@ First public release.
 - What the session spent at list prices, and on which models, in the band and `/pnyx`.
 - Secrets with a known shape are replaced by `[redacted]` before the conversation goes
   to PNYX.
+- A quick start, and steps an agent can run with no dialog: `/pnyx setup defaults` now
+  saves the models PNYX proposes even before there is a map.
 - `/pnyx`, `/pnyx setup`, `/pnyx setup defaults`, `/pnyx models`, `/pnyx mode`,
   `/pnyx balance`, `/pnyx off`, `/pnyx on`, and `/pnyx off project` / `on project` to
   keep a repository off in later sessions.

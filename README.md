@@ -17,6 +17,32 @@
 
 ---
 
+## Quick start
+
+1. Get a token for your routing profile at [app.pnyxai.com](https://app.pnyxai.com), and
+   read [Before you install](#before-you-install): every session sends its conversation
+   to PNYX.
+2. In a terminal:
+   ```bash
+   claude plugin marketplace add pnyxai/pnyx-claude-mod#next
+   ```
+   ```bash
+   claude plugin install pnyx@pnyx
+   ```
+3. Set the token: `/plugin configure pnyx` in a terminal session, or in Desktop
+   Settings → Plugins → Pnyx → Settings.
+4. Open a new session and accept the models PNYX proposes ("Use it"), or run
+   `/pnyx setup defaults`.
+5. The band above the prompt says `Status: Connected`. That is all.
+
+**Every day:** work as usual; the band shows what PNYX recommended for the last request.
+`/pnyx mode observe|ask|switch` sets whether the mod only shows it, asks you (the
+default) or switches. `/pnyx off` stops sending for this session, `/pnyx off project` for
+this repository. `/pnyx` says what is missing when something is.
+
+Setting it up for someone else, or through an agent? See
+[Set up with an agent](#set-up-with-an-agent).
+
 ## Before you install
 
 - **Every session sends its conversation to PNYX.** Once a token is set, for each
@@ -120,6 +146,35 @@ So set PNYX up once in each place you run sessions. For WSL (the same for SSH):
 3. Open a new Desktop session on WSL (one already open takes the token after `/clear`).
    The band should say "Status: Connected"; accept the proposed map there too, since
    each place keeps its own.
+
+### Set up with an agent
+
+Tell your agent: *"Set up the PNYX plugin for Claude Code following
+https://github.com/pnyxai/pnyx-claude-mod#set-up-with-an-agent"*. Every step runs in a
+shell, with no dialog:
+
+1. Install:
+   ```bash
+   claude plugin marketplace add pnyxai/pnyx-claude-mod#next && claude plugin install pnyx@pnyx
+   ```
+2. Set the token without it passing through the chat. The user puts it in `PNYX_TOKEN` in
+   their own shell, or runs `/plugin configure pnyx` themselves:
+   ```bash
+   printf '{"pnyx_token":"%s"}' "$PNYX_TOKEN" | claude plugin configure pnyx@pnyx --values-stdin
+   ```
+   `claude plugin configure pnyx@pnyx --json` lists `pnyx_token` under `configured` once it
+   is set; it never prints the token.
+3. Choose the models PNYX proposes, with the default URL and mode:
+   ```bash
+   claude -p "/pnyx setup defaults"
+   ```
+   It ends with "the models PNYX proposes" when the map is saved; otherwise it says why.
+4. Check the token works: `claude -p "/pnyx balance"` prints `PNYX balance: USD …`, and
+   `claude -p "/pnyx models"` the map.
+5. Tell the user to open a new session; one already open takes the token after `/clear`.
+
+Do this in each place sessions run: Windows or macOS, each WSL distribution, each SSH
+host (see [Desktop with WSL or another computer](#desktop-with-wsl-or-another-computer)).
 
 ## Features
 
