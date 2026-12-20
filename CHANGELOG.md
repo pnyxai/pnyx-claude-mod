@@ -10,8 +10,8 @@ First public release.
   30 seconds) and switch. A decision holds for the whole prompt, and only its first
   request waits for PNYX, at most 20 seconds.
 - A model of your routing profile can answer a prompt itself: its text is the answer,
-  Claude is not called, and the band says which model answered. It gets no tools, so it
-  answers with text only.
+  Claude is not called, and the band says it was answered on PNYX. It gets no tools, so
+  it answers with text only.
 - A band above the prompt with the version, status, mode, model, balance and the last
   decision. Every request to PNYX names the plugin's and Claude Code's versions in its
   `User-Agent`.

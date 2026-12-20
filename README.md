@@ -25,6 +25,10 @@
   of files Claude read and the output of commands it ran. Claude Code's own system
   reminders and the records of local commands such as `/clear` are left out. PNYX stores
   it with the trace, together with the session's id.
+- **A model of your routing profile may answer instead of Claude.** If your profile has
+  models of its own, PNYX can send the conversation to one of them, from another
+  provider, and charge you for its answer. See
+  [Answers from your profile's models](#answers-from-your-profiles-models).
 - **Secrets with a known shape are replaced by `[redacted]` before it leaves.** Provider
   keys and tokens (Anthropic, OpenAI, GitHub, AWS, Slack, Google), JWTs, private key
   blocks, `Authorization` headers and `Bearer` tokens, values given to names such as
@@ -134,7 +138,7 @@ Above the prompt, one band says how PNYX is doing:
 - **Mode and Model:** your behavior (Observe blue, Ask amber, Switch fuchsia) and the
   session's model (Haiku green, Sonnet blue, Opus orange, Fable pink).
 - **Spent:** what this session's requests cost at Claude's list prices, and how many ran
-  on each model.
+  on each model; `Remote` counts answers from your profile's models, at what PNYX charged.
 - **Balance:** your PNYX balance, updated with each request.
 - **Second line:** what PNYX decided for the last request, how long it took (green up to
   1 s, yellow up to 3 s, red beyond) and how long ago.
@@ -171,13 +175,15 @@ pay. The mod does not show what staying on another model would have cost: anothe
 writes a different number of tokens, so that cannot be measured.
 
 A request a model of your profile answered counts as `Remote`, at what PNYX charged for it,
-even when it came too late to be used.
+even when it came too late to be used. That part is PNYX's charge, not a list price, though
+the total still reads "(list prices)".
 
 ### Answers from your profile's models
 
 If your PNYX routing profile has models of its own, PNYX may let one of them answer a
 prompt instead of recommending one of yours. Its answer is shown as the reply, Claude is
-not called, and the band says `Answered on PNYX by <model>`. That model gets the
+not called, and the band says `Answered on PNYX by <model>`, with the model as PNYX names
+it (today `pocket_network`, not the profile model's own name). That model gets the
 conversation but not Claude Code's tools, so it answers with text only. An answer that
 comes after the 20-second wait is not used. To keep every answer on Claude, leave your
 profile without models of its own.

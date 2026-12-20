@@ -444,6 +444,11 @@ All through `send()` in `http.ts`: `$.http.stream`, `redirect: "manual"`, 10 s t
 - **Privacy.** With a token, every session sends its whole conversation, file contents
   included, and PNYX stores it with the trace. Secrets with a known shape are redacted
   first; others are not. The README says so before install and names `/pnyx off`.
+- **Answers from the profile's models.** With models of its own in the profile, PNYX can
+  hand the conversation to another provider's model and charge for its answer; the
+  README says so before install. That model gets no tools, so a prompt that needed one
+  (edit a file, run a command) ends with text and nothing done. The band names the model
+  as PNYX does, `pocket_network`, not which one answered (**tested**).
 - **Latency.** The first request of each prompt waits up to 20 s. Relays with tiny bodies took about 0.6 s and real prompts 1 to 2.6 s
   (**tested**); long conversations were not timed.
 - **Cost of a switch.** A one-request switch pays a cache write on the other model.
