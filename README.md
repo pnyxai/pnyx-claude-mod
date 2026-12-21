@@ -258,6 +258,8 @@ see [Before you install](#before-you-install). Images are sent as they are.
 ### When PNYX cannot answer
 
 - **Late:** the first request of a prompt waits at most 20 seconds, then goes on unchanged.
+- **Unreachable:** while the minute check of PNYX's health fails, nothing goes to PNYX: the
+  band says "Not sent: PNYX unreachable" and requests go to Claude at once, untraced.
 - **Rate limited (429):** the band says "Rate limited" and when it will try again, at most
   15 minutes later. Meanwhile requests go to Claude unchanged and no conversation goes to
   PNYX. `/pnyx` tries again at once, for example after you upgrade your plan.

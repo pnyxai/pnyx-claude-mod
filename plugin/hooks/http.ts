@@ -10,7 +10,8 @@ export type Answer =
   | { status: number; headers: Readonly<Record<string, string>>; text: string }
   | { error: string; isCancelled?: true }
 
-type Post = { headers?: Record<string, string>; body: string }
+/** `timeoutMs`: how long the call may run, 10 s when not given. */
+type Post = { headers?: Record<string, string>; body: string; timeoutMs?: number }
 
 /** One request to PNYX, a POST when there is something to post. Never rejects. */
 /** A response header, whatever its case. */
@@ -40,7 +41,7 @@ export async function send(
       },
       // PNYX redirects some paths to plain HTTP: the token must never follow.
       redirect: 'manual',
-      timeoutMs: TIMEOUT_MS,
+      timeoutMs: post?.timeoutMs ?? TIMEOUT_MS,
     })
 
     let text = ''
@@ -57,10 +58,11 @@ export async function send(
 
 /**
  * A failed request's reason, without the engine's wrapping: `HooksError: pnyx:
- * $.http.fetch(<url>) failed: <reason>` in a session, `pnyx: $.http.fetch: <reason>` in a test.
+ * $.http.fetch(<url>) failed: <reason>` (or `aborted:`) in a session, `pnyx: $.http.fetch: <reason>` in a test.
  */
 function reasonOf(message: string): string {
-  const reason = /\$\.http\.\w+(?:\(.*?\) failed)?: (.+)$/s.exec(message)?.[1] ?? message.replace(/^(\w*Error: )+/, '')
+  const reason =
+    /\$\.http\.\w+(?:\(.*?\) (?:failed|aborted))?: (.+)$/s.exec(message)?.[1] ?? message.replace(/^(\w*Error: )+/, '')
   return printable(plainOf(reason))
 }
 
@@ -87,6 +89,8 @@ function plainOf(reason: string): string {
   if (reason.includes('ECONNREFUSED')) return 'connection refused'
   if (reason.includes('ETIMEDOUT')) return 'timed out'
   if (reason.includes('ECONNRESET')) return 'connection reset'
+  const cut = /no complete answer within (\d+) ?ms/.exec(reason)
+  if (cut) return `no answer within ${Number(cut[1]) / 1000} s`
   return reason
 }
 

@@ -113,7 +113,7 @@ function worldOf(
   const toasts: string[] = []
   const requests: {
     url: string
-    init?: { headers?: Record<string, string>; redirect?: string; method?: string; body?: unknown }
+    init?: { headers?: Record<string, string>; redirect?: string; method?: string; body?: unknown; timeoutMs?: number }
   }[] = []
   const questions: string[] = []
   /** What `/model` was run with. */
@@ -491,6 +491,7 @@ for (const [raw, reason] of [
   ['ETIMEDOUT: connect ETIMEDOUT 10.0.0.1:443', 'timed out'],
   ['ECONNRESET: socket hang up', 'connection reset'],
   ['certificate has expired', 'certificate has expired'],
+  ['no complete answer within 10000ms', 'no answer within 10 s'],
 ] as const) {
   test(`a network error reads in plain words: ${reason}`, WITH_TOKEN, async ($, on) => {
     const world = worldOf(on, { models: FETCH_FAILED(raw) })
@@ -1336,6 +1337,19 @@ test('a /healthz that cannot be reached says why in plain words', WITH_TOKEN, as
   )
 })
 
+test('while /healthz finds PNYX down, a prompt goes out at once and nothing is relayed', WITH_TOKEN, async ($, on) => {
+  const world = worldOf(on, { ...MAPPED, healthz: { status: 503 }, relay: remotely() })
+  await world.start($)
+  await world.clock.advance(60_000)
+
+  await world.ask($)
+  expect(world.sentToClaude.length).toBe(1)
+  expect(world.requests.some(request => request.url.includes('/relay/'))).toBe(false)
+  expect((await lastRequestOn($))?.text).toBe(
+    'PNYX last request: Not sent: PNYX unreachable (HTTP 503) · request unchanged',
+  )
+})
+
 test('once a prompt is decided, its later steps go out without waiting for PNYX', WITH_TOKEN, async ($, on) => {
   const world = worldOf(on, { ...MAPPED, relayDelayMs: 3_000 })
   await world.start($)
@@ -1596,6 +1610,17 @@ test('a relay that hangs is counted once, as late', WITH_TOKEN, async ($, on) =>
   expect(text).toContain('Last error: ')
 })
 
+test('a relay cut after the wait still reads as late in the band', WITH_TOKEN, async ($, on) => {
+  const world = worldOf(on, { ...MAPPED, relayDelayMs: 30_000, relay: new Error('no complete answer within 30000ms') })
+  await world.start($)
+  const answer = world.ask($)
+  await world.clock.advance(30_000)
+  await answer
+
+  expect((await lastRequestOn($))?.text).toBe('PNYX last request: No answer within 20 s · request unchanged')
+  expect(await run($)).toContain('Last error: no answer within 30 s')
+})
+
 test('a switch made without asking is the one notice of its prompt', WITH_TOKEN, async ($, on) => {
   const world = worldOf(on, { stored: { map: DEFAULT_MAP }, behavior: 'switch', relay: recommends('claude-haiku-4.5') })
   await world.start($)
@@ -1636,6 +1661,32 @@ for (const [ms, color] of [
 
     expect((await lastRequestOn($))?.color).toBe(color)
   })
+}
+
+test('a relay may run past the wait, so an answer after it is counted late, not failed', WITH_TOKEN, async ($, on) => {
+  const world = worldOf(on, MAPPED)
+  await world.start($)
+  await world.ask($)
+
+  const relay = world.requests.find(request => request.url.includes('/relay/'))
+  expect(relay?.init?.timeoutMs).toBeGreaterThan(20_000)
+})
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(
+    `on the ${surface} the latency and its age never shrink: a long last request is cut`,
+    WITH_TOKEN,
+    async ($, on) => {
+      const world = worldOf(on, { ...MAPPED, relay: FETCH_FAILED('x'.repeat(110)) })
+      await world.start($)
+      await world.ask($)
+
+      const ui = await bandOn($, surface)
+      const kept = [await ui.find({ type: 'Box', key: 'latency' }), await ui.find({ type: 'Box', key: 'ago' })]
+      await ui.unmount()
+      expect(kept.map(box => box?.props.flexShrink)).toEqual([0, 0])
+    },
+  )
 }
 
 test('a late relay is shown in the band only', WITH_TOKEN, async ($, on) => {

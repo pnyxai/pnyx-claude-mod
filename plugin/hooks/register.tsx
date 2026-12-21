@@ -16,7 +16,7 @@ import type { Behavior, Change, Check, Family, ModelMap, Outcome, Relays, Sessio
 import type { Connection } from './http'
 import { checkHealth, fetchBalance, fetchModels, fetchScores } from './insights'
 import { candidatesOf, changeKey, EMPTY_MAP, FAMILIES, findChanges, proposeMap, toMapped } from './map'
-import { nameOf, relay, reportUsage } from './trace'
+import { nameOf, relay, reportUsage, WAIT_MS } from './trace'
 import { costOf, formatCost, pricedModel, ROW_MODELS } from './prices'
 import type { Declared, Measured, Relayed } from './trace'
 
@@ -24,8 +24,6 @@ const SETUP_PANE = 'pnyx-setup'
 const HEALTH_EVERY_MS = 60_000
 /** How often the band's "… ago" moves on. */
 const TICK_MS = 5_000
-/** How long a model request waits for PNYX's answer (3.6). */
-const WAIT_MS = 20_000
 /** The stop reasons Claude Code takes; a remote model's other one stands as `end_turn`. */
 const STOP_REASONS = ['end_turn', 'max_tokens', 'stop_sequence', 'refusal'] as const
 const TOAST_MS = 10_000
@@ -667,6 +665,8 @@ async function record(
       await decided($, { text: 'Rate limited by PNYX · request unchanged', seconds })
       return limit($, relayed.ms)
     case 'failed':
+      // Already shown and counted as late: the error is only kept.
+      if (isLate) return count($, null, relayed.message)
       await decided($, { text: `Failed (${relayed.message}) · request unchanged`, seconds })
       return count($, failed, relayed.message)
   }
@@ -817,7 +817,14 @@ export const register: Register = (on, options) => {
 
   on('turn.step', async function* ($, e, next) {
     const current = await read($, session)
-    const declared = declaredOf(current)
+    // /healthz decides whether PNYX is reachable: while it is not, nothing is relayed, so
+    // nothing is waited for and PNYX cannot write (and charge) an answer that goes unused.
+    const declared = current.down ? null : declaredOf(current)
+
+    if (current.down && declaredOf(current) && !e.agentId && current.decided?.turnId !== e.turnId) {
+      await decided($, { text: `Not sent: PNYX unreachable (${current.down}) · request unchanged`, seconds: null })
+      await change($, { decided: { turnId: e.turnId, model: null } })
+    }
 
     // A prompt PNYX can no longer answer keeps the model its first answer chose.
     if (!declared) {
@@ -1052,14 +1059,20 @@ export const register: Register = (on, options) => {
         {!(asking && answering) && lastRequest && (
           <Box key="last" paddingLeft={(png ? ICON_COLUMNS + GAP : 0) + 2}>
             <Text dimColor>↳ </Text>
-            <Text wrap="truncate-end">{painted(Text, lastRequest.text)}</Text>
+            <Box flexShrink={1}>
+              <Text wrap="truncate-end">{painted(Text, lastRequest.text)}</Text>
+            </Box>
             {lastRequest.seconds !== null && (
-              <Text color={latencyColor(Number(lastRequest.seconds))}>
-                {' · '}
-                {lastRequest.seconds} s
-              </Text>
+              <Box key="latency" flexShrink={0}>
+                <Text color={latencyColor(Number(lastRequest.seconds))}>
+                  {' · '}
+                  {lastRequest.seconds} s
+                </Text>
+              </Box>
             )}
-            <Text dimColor> · {ago(current.now - lastRequest.at)}</Text>
+            <Box key="ago" flexShrink={0}>
+              <Text dimColor> · {ago(current.now - lastRequest.at)}</Text>
+            </Box>
           </Box>
         )}
       </Box>

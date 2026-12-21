@@ -45,7 +45,11 @@ process or proxy, and running PNYX models.
   a pending `fetch` holds the user's next prompt until it ends (**tested**).
 - **Requests to PNYX use `redirect: "manual"`**, so the token never follows a redirect:
   `/insights/models/` with a trailing slash redirects to plain HTTP (**tested**). Each
-  request times out after 10 s.
+  request times out after 10 s, but a relay after 30 s: it runs on past the 20 s wait, so
+  an answer that comes later is still traced and counted as late, not failed. With 10 s
+  the cut capped the 20 s wait: a relay of 10 to 20 s failed and its answer was lost (rc.3,
+  seen in a session; the fix **tested** in a session against a stub that never answers: the
+  request went on at 20 s, `/pnyx` counted 1 late, 0 failed).
 - **Rows are priced at their Claude model.** PNYX scores candidates partly by cost. A
   row runs on Claude, not on its mapped PNYX model, so the plugin sends each row's
   Claude list price (3.4). Claude Code gives a plugin no price table, so the prices are
@@ -76,7 +80,12 @@ tests the token and carries the balance in `Pnyx-Budget-Total-Usd`.
 
 Every 60 s, unless the session is off, the plugin calls `GET {url}/healthz`, which
 carries no token. A non-200 health answer shows "Unreachable"; the next 200 clears it,
-and reads the models again if the start check could not.
+and reads the models again if the start check could not. Health is what says PNYX is
+reachable: while it is unreachable nothing is relayed, so a prompt does not wait for PNYX
+and PNYX cannot write (and charge) a profile model's answer that would go unused; the band
+says "Not sent: PNYX unreachable" and those prompts leave no trace (decision, 2026-12-21;
+unit-tested, and **tested** in a session against a stub whose `/healthz` answered 503: the
+prompt was answered at once and no relay went out).
 The models are not read again on a timer: every call with the token, relays, trace
 updates and insights alike, counts against one rate limit for the token (**read**), and a
 read every minute from each open session spends much of a small plan's limit. The
@@ -274,7 +283,8 @@ while PNYX only recommended). An answer in
 time that maps to a row decides the prompt: its later requests (one per tool step) keep
 that decision, do not wait, and are relayed in the background. With no answer in 20 s the
 request goes on unchanged and is counted as late; a late answer is shown and decides
-nothing. A late or failed answer, or a tag not in the map, still settles the prompt on
+nothing. A relay cut at its 30 s timeout keeps the band's late line and only keeps its
+error (unit-tested). A late or failed answer, or a tag not in the map, still settles the prompt on
 its current model, so no later request of that prompt waits (unit-tested).
 
 **Asking.** One question per prompt, in the band: "Recommends Haiku · switch from
@@ -362,7 +372,7 @@ write. A subscription does not pay per token; the figure is list price.
 
 ## 4. PNYX endpoints
 
-All through `send()` in `http.ts`: `$.http.stream`, `redirect: "manual"`, 10 s timeout,
+All through `send()` in `http.ts`: `$.http.stream`, `redirect: "manual"`, 10 s timeout (30 s for a relay),
 `Authorization: Bearer <token>` when there is one.
 
 | Call | Token | When |

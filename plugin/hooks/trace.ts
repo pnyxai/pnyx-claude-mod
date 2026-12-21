@@ -6,6 +6,11 @@ import { formatPrice, priceOf, ROW_MODELS } from './prices'
 import { redactedDeep } from './redact'
 import type { Answer, Connection } from './http'
 
+/** How long a model request waits for PNYX's answer (3.6). */
+export const WAIT_MS = 20_000
+/** A relay runs on past the wait, so an answer that comes after it is counted late and still traced. */
+const RELAY_TIMEOUT_MS = WAIT_MS + 10_000
+
 /** PNYX's default limit for a request body. */
 const MAX_BODY_BYTES = 4 * 1024 * 1024
 const SIDECAR = { 'Pnyx-Sidecar-Request': 'true' }
@@ -159,7 +164,9 @@ export async function relay(
     'x-claude-code-session-id': await $.session.id(),
   }
 
-  return readAnswer(await send($, connection, '/relay/text-generation/v1/messages', { headers, body }))
+  return readAnswer(
+    await send($, connection, '/relay/text-generation/v1/messages', { headers, body, timeoutMs: RELAY_TIMEOUT_MS }),
+  )
 }
 
 export type Measured = { usage: TurnUsage | null; firstTokenMs: number; totalMs: number }

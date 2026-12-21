@@ -8,7 +8,9 @@ First public release.
   PNYX models, and records a trace with tokens and times.
 - Three modes: observe, ask (the default; an unanswered question keeps your model after
   30 seconds) and switch. A decision holds for the whole prompt, and only its first
-  request waits for PNYX, at most 20 seconds.
+  request waits for PNYX, at most 20 seconds. A relay may run on to 30 seconds, so an answer
+  after the wait is counted late, not failed, and a cut relay reads "no answer within 30 s".
+  While PNYX's health check fails, nothing is sent to it and prompts do not wait.
 - A model of your routing profile can answer a prompt itself: its text is the answer,
   Claude is not called, and the band says it was answered on PNYX. It gets no tools, so
   it answers with text only.
